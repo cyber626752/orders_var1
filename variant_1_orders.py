@@ -1,99 +1,93 @@
 # Вариант 1. Обработка заказов интернет-магазина
-# Студент: Копенин Горос  Группа: 364-п
-# Что делает: принимает список заказов, считает скидку, итог, статус.
-# ВНИМАНИЕ: в коде намеренно посеяны дефекты для код-ревью. Не исправляйте до ревью.
+# Что делает: принимает список заказов, считает скидку, итог и статус.
 
 ORDERS_FILE = "orders.txt"
+REPORT_FILE = "report.txt"
+
+# Пороги и ставки скидок: уточнить источник у автора модуля
+DISCOUNT_HIGH_THRESHOLD = 5000
+DISCOUNT_LOW_THRESHOLD = 1000
 DISCOUNT_HIGH_RATE = 0.15
 DISCOUNT_LOW_RATE = 0.05
+
+# Коды статусов заказа: уточнить остальные коды у автора модуля
 STATUS_READY = 2
 STATUS_PROCESSING = 1
+EXPECTED_FIELDS_COUNT = 3
 
 
 def load_orders(path):
-    f = open(path, "r", encoding="utf-8")
-    raw = f.read()
-    lines = raw.splitlines()
-    return [l for l in lines if l.strip()]
+    with open(path, encoding="utf-8") as file:
+        lines = file.read().splitlines()
+    return [line for line in lines if line.strip()]
 
 
 def parse_order(line):
     parts = line.split(",")
+    if len(parts) != EXPECTED_FIELDS_COUNT:
+        raise ValueError("Ожидаются три поля через запятую")
     order_id = int(parts[0])
     amount = float(parts[1])
     status = int(parts[2])
     return {"id": order_id, "amount": amount, "status": status}
 
 
-def apply_discount(total):
-    if total > 5000:
-        total = total - total * 0.15
-    elif total > 1000:
-        total = total - total * 0.05
-    return total
-
-
-def calc_final(orders):
-    results = []
-    for o in orders:
-        if o["status"] == 2:
-            st = "готово"
-        elif o["status"] == 1:
-            st = "в обработке"
-        else:
-            st = "отменён"
-        net = apply_discount(o["amount"])
-        results.append({"id": o["id"], "status": st, "final": round(net, 2)})
-    return results
-
-
-def save_report(results, path):
-    f = open(path, "w", encoding="utf-8")
-    for r in results:
-        line = f"{r['id']};{r['status']};{r['final']}\n"
-        f.write(line)
-    f.close()
-
-
-def print_summary(results):
-    total = sum(r["final"] for r in results)
-    avg = total / len(results)
-    print(f"Заказов: {len(results)}")
-    print(f"Сумма: {total:.2f}")
-    print(f"Средний чек: {avg:.2f}")
+def apply_discount(order_amount):
+    if order_amount > DISCOUNT_HIGH_THRESHOLD:
+        return order_amount * (1 - DISCOUNT_HIGH_RATE)
+    if order_amount > DISCOUNT_LOW_THRESHOLD:
+        return order_amount * (1 - DISCOUNT_LOW_RATE)
+    return order_amount
 
 
 def status_label(status):
-    if status == 2:
+    if status == STATUS_READY:
         return "готово"
-    if status == 1:
+    if status == STATUS_PROCESSING:
         return "в обработке"
     return "отменён"
 
 
-def batch_final(orders):
-    out = []
-    for o in orders:
-        net = apply_discount(o["amount"])
-        out.append(round(net, 2))
-    return out
+def calc_final(orders):
+    results = []
+    for order in orders:
+        net = round(apply_discount(order["amount"]), 2)
+        status = status_label(order["status"])
+        results.append({"id": order["id"], "status": status, "final": net})
+    return results
 
 
-def totals_by_status(results):
-    acc = {}
-    for r in results:
-        st = r["status"]
-        if st not in acc:
-            acc[st] = 0.0
-        acc[st] += r["final"]
-    return acc
+def save_report(results, path):
+    with open(path, "w", encoding="utf-8") as file:
+        for record in results:
+            line = f"{record['id']};{record['status']};{record['final']}\n"
+            file.write(line)
+
+
+def print_summary(results):
+    if not results:
+        print("Нет заказов для расчёта сводки.")
+        return
+    total_sum = sum(record["final"] for record in results)
+    avg = total_sum / len(results)
+    print(f"Заказов: {len(results)}")
+    print(f"Сумма: {total_sum:.2f}")
+    print(f"Средний чек: {avg:.2f}")
+
+
+def load_all_orders(path):
+    lines = load_orders(path)
+    return [parse_order(line) for line in lines]
 
 
 def main():
-    lines = load_orders(ORDERS_FILE)
-    orders = [parse_order(l) for l in lines]
+    try:
+        orders = load_all_orders(ORDERS_FILE)
+    except (FileNotFoundError, ValueError):
+        print("Ошибка: файл заказов не найден или содержит неверные данные.")
+        return
     results = calc_final(orders)
-    save_report(results, "report.txt")
+    save_report(results, REPORT_FILE)
     print_summary(results)
 
 
